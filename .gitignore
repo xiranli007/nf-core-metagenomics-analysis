@@ -1,0 +1,21 @@
+# Nextflow runtime files
+.nextflow/
+.nextflow.log*
+work/
+
+# Pipeline outputs and locally installed tools
+results/
+.tools/
+
+# Generated pipeline-specific sample sheets
+inputs/generated/
+
+# Generated provenance snapshots
+reports/project_snapshot.json
+
+# Python
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store

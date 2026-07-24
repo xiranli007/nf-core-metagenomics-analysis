@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "project_name": "replace-with-project-name",
+  "nextflow_version": "26.04.2",
+  "runtime_profile": "docker,workstation",
+  "paths": {
+    "resources_config": "config/resources.config",
+    "samples": "metadata/samples.csv",
+    "assemblies": "metadata/assemblies.csv",
+    "taxprofiler_databases": "metadata/taxprofiler_databases.csv",
+    "generated_inputs": "inputs/generated",
+    "results": "results",
+    "work": "work"
+  },
+  "analysis": {
+    "taxonomy": {
+      "tools": [],
+      "merge_technical_runs": true,
+      "extra_args": []
+    },
+    "mag": {
+      "extra_args": []
+    },
+    "function": {
+      "extra_args": []
+    },
+    "virus": {
+      "extra_args": []
+    }
+  },
+  "pipelines": {
+    "taxonomy": {
+      "name": "nf-core/taxprofiler",
+      "revision": "2.0.1"
+    },
+    "mag": {
+      "name": "nf-core/mag",
+      "revision": "5.4.2"
+    },
+    "function": {
+      "name": "nf-core/funcscan",
+      "revision": "4.0.0"
+    },
+    "virus": {
+      "name": "nf-core/viralmetagenome",
+      "revision": "1.1.3"
+    }
+  }
+}

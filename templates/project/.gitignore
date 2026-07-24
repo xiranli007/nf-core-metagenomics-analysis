@@ -1,0 +1,15 @@
+# Nextflow state and generated outputs
+.nextflow/
+.nextflow.log*
+work/
+results/
+inputs/generated/
+
+# Generated provenance snapshots
+reports/project_snapshot.json
+
+# Local scheduler logs
+logs/
+
+# Operating-system files
+.DS_Store

@@ -1,0 +1,3 @@
+sample,fasta,protein,gbk,gff,sequence_level
+control_01,results/mag/assembly/control_01.contigs.fa.gz,,,,contig
+control_01_mag_001,results/mag/bins/control_01_mag_001.fa.gz,,,,mag

@@ -1,0 +1,3 @@
+tool,db_name,db_params,db_type,db_path
+kraken2,standard_db,--quick,short,/absolute/path/to/kraken2-db.tar.gz
+metaphlan,metaphlan_db,,short;long,/absolute/path/to/metaphlan-db/

@@ -1,0 +1,4 @@
+sample,run,group,short_reads_1,short_reads_2,long_reads,short_reads_platform,long_reads_platform,subject,condition,batch,biological_replicate,technical_replicate
+control_01,lane_1,,data/control_01_L001_R1.fastq.gz,data/control_01_L001_R2.fastq.gz,,ILLUMINA,,subject_01,control,batch_1,1,1
+control_01,lane_2,,data/control_01_L002_R1.fastq.gz,data/control_01_L002_R2.fastq.gz,,ILLUMINA,,subject_01,control,batch_1,1,2
+treated_01,lane_1,,data/treated_01_L001_R1.fastq.gz,data/treated_01_L001_R2.fastq.gz,,ILLUMINA,,subject_02,treated,batch_1,1,1
