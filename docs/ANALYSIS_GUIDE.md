@@ -474,16 +474,20 @@ Please rename your contigs OR try '--centre X --compliant'
 
 The long contig identifier is the fatal error. Messages such as `You are not
 telling me who you are!` and a BioPerl version comparison warning are not the
-cause. Do not manually rename the assembly or bin FASTA files. Instead, enable
-the nf-core/mag compliance option and resume:
+cause. Do not manually rename the assembly or bin FASTA files.
 
-```bash
-python3 "$PIPELINE_DIR/bin/metagenome.py" \
-  --project-dir "$PROJECT_DIR" \
-  run mag --resume \
-  --extra-arg=--prokka_with_compliance \
-  --extra-arg=--prokka_compliance_centre \
-  --extra-arg=LAB
+Nextflow 26.04 uses syntax parser v2, which represents command-line parameter
+values as strings. Because nf-core/mag 5.4.2 pins nf-schema 2.5.1, passing the
+Boolean `--prokka_with_compliance` on the command line fails validation with
+`Value is [string] but should be [boolean]`. Store this option in a typed
+parameters file instead. Create `config/mag-prokka-params.json` inside the
+research project:
+
+```json
+{
+  "prokka_with_compliance": true,
+  "prokka_compliance_centre": "LAB"
+}
 ```
 
 `LAB` is a short metadata label required by Prokka; it does not change gene
@@ -492,19 +496,26 @@ NCBI or ENA submission, replace it with the sequencing provider's official
 centre identifier, found in the facility delivery report or obtained from the
 facility. FASTQ headers are not a reliable source for this identifier.
 
-For a reproducible project configuration, append the same options to the
-existing `analysis.mag.extra_args` list in `config/project.json`, preserving
+In `config/project.json`, remove any direct
+`--prokka_with_compliance`/`--prokka_compliance_centre` entries and append the
+following two values to the existing `analysis.mag.extra_args` list. Preserve
 all database paths and other arguments already present:
 
 ```json
 "mag": {
   "extra_args": [
-    "--prokka_with_compliance",
-    "--prokka_compliance_centre",
-    "LAB"
+    "-params-file",
+    "config/mag-prokka-params.json"
   ]
 }
 ```
+
+The launcher runs Nextflow from the research project root, so the relative
+parameters-file path resolves consistently. Confirm that `plan mag --resume`
+prints `-params-file config/mag-prokka-params.json`, then run
+`run mag --resume`. See the
+[nf-core explanation of Nextflow 26.04 parameter types](https://nf-co.re/blog/2026/parameter-types/)
+for the upstream compatibility details.
 
 Compliance mode truncates or replaces long contig identifiers in Prokka's
 annotation outputs. Retain the original bin FASTA files so annotations can be
