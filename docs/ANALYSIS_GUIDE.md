@@ -450,6 +450,55 @@ archive path. If a transient database download previously stopped the
 pipeline, use `run mag --resume` after adding the local path; do not delete the
 existing MAG work directory.
 
+#### Use one assembler and one binner for a faster MAG run
+
+By default, nf-core/mag 5.4.2 can run both MEGAHIT and metaSPAdes for
+Illumina-only samples and can apply several binning methods to every assembly.
+This improves method coverage but multiplies assembly, read-mapping, binning,
+quality-control, taxonomy, and annotation work.
+
+For a fast short-read baseline, use MEGAHIT with MetaBAT2 by skipping
+metaSPAdes and every other binner. Merge the following entries into the
+existing `analysis.mag.extra_args` list; preserve the GTDB-Tk path,
+parameters-file settings, and any other deliberate arguments already present:
+
+```json
+"mag": {
+  "extra_args": [
+    "--gtdb_db",
+    "/group/ctbrowngrp/xiran007/databases/gtdb/r226/gtdbtk_r226_data.tar.gz",
+    "--skip_spades",
+    "--skip_maxbin2",
+    "--skip_concoct",
+    "--skip_comebin",
+    "--skip_metabinner",
+    "--skip_semibin"
+  ]
+}
+```
+
+MetaBAT2 remains enabled because `--skip_metabat2` is intentionally absent.
+This is a speed-oriented starting point, not a claim that one assembler or
+binner is universally best. If sensitivity is more important than runtime,
+compare methods on a representative subset and retain the choice that produces
+the most defensible MAGs under the study's predefined quality criteria.
+
+An empty GTDB-Tk classification is not necessarily a database error. Version
+5.4.2 submits a bin to GTDB-Tk only when bin QC estimates at least 50%
+completeness and at most 10% contamination by default. Check
+`GenomeBinning/QC/busco_summary.tsv`, the CheckM/CheckM2 results when enabled,
+and `GenomeBinning/bin_summary.tsv` before troubleshooting the database. Do not
+lower the completeness threshold solely to force taxonomy for highly
+incomplete bins. If the scientific question is community composition from
+reads rather than taxonomy of recovered bacterial or archaeal MAGs, use the
+`taxonomy-short` or `taxonomy-long` direction instead.
+
+During assembly troubleshooting, `--skip_gtdbtk` can avoid database preparation
+and classification time. Remove that flag before the production run that is
+expected to classify quality-filtered MAGs. Run `plan mag --check-files` after
+changing the options and confirm that the printed command contains the intended
+skip flags.
+
 nf-core/mag 5.4.2 may also print:
 
 ```text
