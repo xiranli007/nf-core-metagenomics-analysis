@@ -465,6 +465,53 @@ If domain classification is scientifically intended, add
 `--bin_domain_classification`; otherwise leave it disabled and record the
 warning as an upstream pipeline issue.
 
+Prokka can fail while annotating a metaSPAdes bin with:
+
+```text
+Contig ID must <= 37 chars long
+Please rename your contigs OR try '--centre X --compliant'
+```
+
+The long contig identifier is the fatal error. Messages such as `You are not
+telling me who you are!` and a BioPerl version comparison warning are not the
+cause. Do not manually rename the assembly or bin FASTA files. Instead, enable
+the nf-core/mag compliance option and resume:
+
+```bash
+python3 "$PIPELINE_DIR/bin/metagenome.py" \
+  --project-dir "$PROJECT_DIR" \
+  run mag --resume \
+  --extra-arg=--prokka_with_compliance \
+  --extra-arg=--prokka_compliance_centre \
+  --extra-arg=LAB
+```
+
+`LAB` is a short metadata label required by Prokka; it does not change gene
+calling. It is sufficient for internal analysis. For records intended for
+NCBI or ENA submission, replace it with the sequencing provider's official
+centre identifier, found in the facility delivery report or obtained from the
+facility. FASTQ headers are not a reliable source for this identifier.
+
+For a reproducible project configuration, append the same options to the
+existing `analysis.mag.extra_args` list in `config/project.json`, preserving
+all database paths and other arguments already present:
+
+```json
+"mag": {
+  "extra_args": [
+    "--prokka_with_compliance",
+    "--prokka_compliance_centre",
+    "LAB"
+  ]
+}
+```
+
+Compliance mode truncates or replaces long contig identifiers in Prokka's
+annotation outputs. Retain the original bin FASTA files so annotations can be
+traced back to the pipeline inputs. With `--resume`, Nextflow reuses completed
+assembly and binning tasks; Prokka tasks may rerun because their command has
+changed. Do not delete `work/mag`.
+
 MAG assembly and GTDB classification can require hundreds of gigabytes of disk
 and substantial RAM. Test a small subset first. nf-core/mag uses `group` for
 co-abundance binning by default; enabling `--coassemble_group` additionally
