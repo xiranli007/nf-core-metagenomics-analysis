@@ -580,28 +580,83 @@ by treatment merely because they share a condition. Only pool specimens when
 the scientific design justifies treating the pooled material as the assembly
 unit.
 
+#### Mandatory handoff from MAG to funcscan
+
+Completing `run mag` does not populate `metadata/assemblies.csv`. That file is
+a user-owned selection manifest, and the launcher never replaces or appends to
+it automatically. This prevents a run containing several assemblers, binners,
+unbinned sequences, discarded bins, and refined bins from silently choosing
+the wrong unit for functional analysis.
+
+Before running `amr`, `amp`, `bgc`, `cazyme`, or `function-all`, decide which
+sequence level answers the research question:
+
+- Use a whole assembly with `sequence_level` set to `contig` for
+  community-level discovery, including genes on unbinned contigs.
+- Use one row per quality-reviewed bin with `sequence_level` set to `mag` when
+  genes need to be assigned to a recovered genome.
+- Do not import every bin automatically. Review completeness, contamination,
+  chimerism, and taxonomy first; bins that fail the study's MAG criteria must
+  not be labeled as valid MAGs.
+
+List the available nucleotide FASTA files before editing the manifest:
+
+```bash
+find "$PROJECT_DIR/results/mag/Assembly" \
+  -type f -name '*.contigs.fa.gz' -print
+
+find "$PROJECT_DIR/results/mag/GenomeBinning" \
+  -type f -path '*/bins/*.fa.gz' -print
+```
+
+For example, to screen the two MEGAHIT whole assemblies produced for
+`FA_A_248NO` and `FA_A_248PMA`, edit
+`$PROJECT_DIR/metadata/assemblies.csv` to contain:
+
+```csv
+sample,fasta,protein,gbk,gff,sequence_level
+FA_A_248NO_MEGAHIT_contigs,results/mag/Assembly/MEGAHIT/MEGAHIT-FA_A_248NO.contigs.fa.gz,,,,contig
+FA_A_248PMA_MEGAHIT_contigs,results/mag/Assembly/MEGAHIT/MEGAHIT-FA_A_248PMA.contigs.fa.gz,,,,contig
+```
+
+Paths are resolved relative to `PROJECT_DIR`. Each `sample` value in this file
+must be unique. Empty annotation columns tell funcscan to perform its own gene
+prediction. To reuse existing annotation, provide a synchronized nucleotide
+FASTA, protein FASTA, GenBank file, and optional GFF as described in
+[Reuse MAG annotations instead of rerunning annotation](pipelines/FUNCSCAN.md#reuse-mag-annotations-instead-of-rerunning-annotation).
+
+Validate the selected files, generate the strict funcscan input sheet, and
+inspect it before starting a functional direction:
+
+```bash
+python3 "$PIPELINE_DIR/bin/metagenome.py" \
+  --project-dir "$PROJECT_DIR" \
+  validate --check-files
+
+python3 "$PIPELINE_DIR/bin/metagenome.py" \
+  --project-dir "$PROJECT_DIR" \
+  prepare --check-files
+
+sed -n '1,5p' "$PROJECT_DIR/inputs/generated/funcscan.csv"
+```
+
+Do not edit `inputs/generated/funcscan.csv`; `prepare` recreates it from
+`metadata/assemblies.csv`. A functional direction will stop with
+`requires contig, MAG, or genome rows in metadata/assemblies.csv` until this
+handoff is complete.
+
 ### C. AMR/resistome screening
 
 nf-core/funcscan screens assembled nucleotide sequences, not raw metagenomic
-reads. First run MAG assembly or provide independently assembled contigs/MAGs.
+reads. First complete the
+[mandatory MAG-to-funcscan handoff](#mandatory-handoff-from-mag-to-funcscan)
+above or provide independently assembled contigs, MAGs, or genomes. Then plan
+and run AMR screening:
 
-1. Add each intended FASTA to `$PROJECT_DIR/metadata/assemblies.csv`. Use a
-   unique `sample` ID for each FASTA and label `sequence_level` as `contig`,
-   `mag`, or `genome`. If synchronized protein, GenBank, and optional GFF
-   annotations already exist, add them to the same row so funcscan can skip
-   gene prediction. Follow
-   [Reuse MAG annotations instead of rerunning annotation](pipelines/FUNCSCAN.md#reuse-mag-annotations-instead-of-rerunning-annotation).
-2. Validate and inspect:
-
-   ```bash
-   python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" plan amr --check-files
-   ```
-
-3. Run:
-
-   ```bash
-   python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" run amr
-   ```
+```bash
+python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" plan amr --check-files
+python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" run amr
+```
 
 The default screen can integrate several ARG callers. Results are gene
 detections on assemblies; they are not automatically quantitative resistome
