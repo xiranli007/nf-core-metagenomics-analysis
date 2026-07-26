@@ -450,6 +450,55 @@ archive path. If a transient database download previously stopped the
 pipeline, use `run mag --resume` after adding the local path; do not delete the
 existing MAG work directory.
 
+#### Use one assembler and one binner for a faster MAG run
+
+By default, nf-core/mag 5.4.2 can run both MEGAHIT and metaSPAdes for
+Illumina-only samples and can apply several binning methods to every assembly.
+This improves method coverage but multiplies assembly, read-mapping, binning,
+quality-control, taxonomy, and annotation work.
+
+For a fast short-read baseline, use MEGAHIT with MetaBAT2 by skipping
+metaSPAdes and every other binner. Merge the following entries into the
+existing `analysis.mag.extra_args` list; preserve the GTDB-Tk path,
+parameters-file settings, and any other deliberate arguments already present:
+
+```json
+"mag": {
+  "extra_args": [
+    "--gtdb_db",
+    "/group/ctbrowngrp/xiran007/databases/gtdb/r226/gtdbtk_r226_data.tar.gz",
+    "--skip_spades",
+    "--skip_maxbin2",
+    "--skip_concoct",
+    "--skip_comebin",
+    "--skip_metabinner",
+    "--skip_semibin"
+  ]
+}
+```
+
+MetaBAT2 remains enabled because `--skip_metabat2` is intentionally absent.
+This is a speed-oriented starting point, not a claim that one assembler or
+binner is universally best. If sensitivity is more important than runtime,
+compare methods on a representative subset and retain the choice that produces
+the most defensible MAGs under the study's predefined quality criteria.
+
+An empty GTDB-Tk classification is not necessarily a database error. Version
+5.4.2 submits a bin to GTDB-Tk only when bin QC estimates at least 50%
+completeness and at most 10% contamination by default. Check
+`GenomeBinning/QC/busco_summary.tsv`, the CheckM/CheckM2 results when enabled,
+and `GenomeBinning/bin_summary.tsv` before troubleshooting the database. Do not
+lower the completeness threshold solely to force taxonomy for highly
+incomplete bins. If the scientific question is community composition from
+reads rather than taxonomy of recovered bacterial or archaeal MAGs, use the
+`taxonomy-short` or `taxonomy-long` direction instead.
+
+During assembly troubleshooting, `--skip_gtdbtk` can avoid database preparation
+and classification time. Remove that flag before the production run that is
+expected to classify quality-filtered MAGs. Run `plan mag --check-files` after
+changing the options and confirm that the printed command contains the intended
+skip flags.
+
 nf-core/mag 5.4.2 may also print:
 
 ```text
@@ -465,6 +514,64 @@ If domain classification is scientifically intended, add
 `--bin_domain_classification`; otherwise leave it disabled and record the
 warning as an upstream pipeline issue.
 
+Prokka can fail while annotating a metaSPAdes bin with:
+
+```text
+Contig ID must <= 37 chars long
+Please rename your contigs OR try '--centre X --compliant'
+```
+
+The long contig identifier is the fatal error. Messages such as `You are not
+telling me who you are!` and a BioPerl version comparison warning are not the
+cause. Do not manually rename the assembly or bin FASTA files.
+
+Nextflow 26.04 uses syntax parser v2, which represents command-line parameter
+values as strings. Because nf-core/mag 5.4.2 pins nf-schema 2.5.1, passing the
+Boolean `--prokka_with_compliance` on the command line fails validation with
+`Value is [string] but should be [boolean]`. Store this option in a typed
+parameters file instead. Create `config/mag-prokka-params.json` inside the
+research project:
+
+```json
+{
+  "prokka_with_compliance": true,
+  "prokka_compliance_centre": "LAB"
+}
+```
+
+`LAB` is a short metadata label required by Prokka; it does not change gene
+calling. It is sufficient for internal analysis. For records intended for
+NCBI or ENA submission, replace it with the sequencing provider's official
+centre identifier, found in the facility delivery report or obtained from the
+facility. FASTQ headers are not a reliable source for this identifier.
+
+In `config/project.json`, remove any direct
+`--prokka_with_compliance`/`--prokka_compliance_centre` entries and append the
+following two values to the existing `analysis.mag.extra_args` list. Preserve
+all database paths and other arguments already present:
+
+```json
+"mag": {
+  "extra_args": [
+    "-params-file",
+    "config/mag-prokka-params.json"
+  ]
+}
+```
+
+The launcher runs Nextflow from the research project root, so the relative
+parameters-file path resolves consistently. Confirm that `plan mag --resume`
+prints `-params-file config/mag-prokka-params.json`, then run
+`run mag --resume`. See the
+[nf-core explanation of Nextflow 26.04 parameter types](https://nf-co.re/blog/2026/parameter-types/)
+for the upstream compatibility details.
+
+Compliance mode truncates or replaces long contig identifiers in Prokka's
+annotation outputs. Retain the original bin FASTA files so annotations can be
+traced back to the pipeline inputs. With `--resume`, Nextflow reuses completed
+assembly and binning tasks; Prokka tasks may rerun because their command has
+changed. Do not delete `work/mag`.
+
 MAG assembly and GTDB classification can require hundreds of gigabytes of disk
 and substantial RAM. Test a small subset first. nf-core/mag uses `group` for
 co-abundance binning by default; enabling `--coassemble_group` additionally
@@ -473,28 +580,83 @@ by treatment merely because they share a condition. Only pool specimens when
 the scientific design justifies treating the pooled material as the assembly
 unit.
 
+#### Mandatory handoff from MAG to funcscan
+
+Completing `run mag` does not populate `metadata/assemblies.csv`. That file is
+a user-owned selection manifest, and the launcher never replaces or appends to
+it automatically. This prevents a run containing several assemblers, binners,
+unbinned sequences, discarded bins, and refined bins from silently choosing
+the wrong unit for functional analysis.
+
+Before running `amr`, `amp`, `bgc`, `cazyme`, or `function-all`, decide which
+sequence level answers the research question:
+
+- Use a whole assembly with `sequence_level` set to `contig` for
+  community-level discovery, including genes on unbinned contigs.
+- Use one row per quality-reviewed bin with `sequence_level` set to `mag` when
+  genes need to be assigned to a recovered genome.
+- Do not import every bin automatically. Review completeness, contamination,
+  chimerism, and taxonomy first; bins that fail the study's MAG criteria must
+  not be labeled as valid MAGs.
+
+List the available nucleotide FASTA files before editing the manifest:
+
+```bash
+find "$PROJECT_DIR/results/mag/Assembly" \
+  -type f -name '*.contigs.fa.gz' -print
+
+find "$PROJECT_DIR/results/mag/GenomeBinning" \
+  -type f -path '*/bins/*.fa.gz' -print
+```
+
+For example, to screen the two MEGAHIT whole assemblies produced for
+`FA_A_248NO` and `FA_A_248PMA`, edit
+`$PROJECT_DIR/metadata/assemblies.csv` to contain:
+
+```csv
+sample,fasta,protein,gbk,gff,sequence_level
+FA_A_248NO_MEGAHIT_contigs,results/mag/Assembly/MEGAHIT/MEGAHIT-FA_A_248NO.contigs.fa.gz,,,,contig
+FA_A_248PMA_MEGAHIT_contigs,results/mag/Assembly/MEGAHIT/MEGAHIT-FA_A_248PMA.contigs.fa.gz,,,,contig
+```
+
+Paths are resolved relative to `PROJECT_DIR`. Each `sample` value in this file
+must be unique. Empty annotation columns tell funcscan to perform its own gene
+prediction. To reuse existing annotation, provide a synchronized nucleotide
+FASTA, protein FASTA, GenBank file, and optional GFF as described in
+[Reuse MAG annotations instead of rerunning annotation](pipelines/FUNCSCAN.md#reuse-mag-annotations-instead-of-rerunning-annotation).
+
+Validate the selected files, generate the strict funcscan input sheet, and
+inspect it before starting a functional direction:
+
+```bash
+python3 "$PIPELINE_DIR/bin/metagenome.py" \
+  --project-dir "$PROJECT_DIR" \
+  validate --check-files
+
+python3 "$PIPELINE_DIR/bin/metagenome.py" \
+  --project-dir "$PROJECT_DIR" \
+  prepare --check-files
+
+sed -n '1,5p' "$PROJECT_DIR/inputs/generated/funcscan.csv"
+```
+
+Do not edit `inputs/generated/funcscan.csv`; `prepare` recreates it from
+`metadata/assemblies.csv`. A functional direction will stop with
+`requires contig, MAG, or genome rows in metadata/assemblies.csv` until this
+handoff is complete.
+
 ### C. AMR/resistome screening
 
 nf-core/funcscan screens assembled nucleotide sequences, not raw metagenomic
-reads. First run MAG assembly or provide independently assembled contigs/MAGs.
+reads. First complete the
+[mandatory MAG-to-funcscan handoff](#mandatory-handoff-from-mag-to-funcscan)
+above or provide independently assembled contigs, MAGs, or genomes. Then plan
+and run AMR screening:
 
-1. Add each intended FASTA to `$PROJECT_DIR/metadata/assemblies.csv`. Use a
-   unique `sample` ID for each FASTA and label `sequence_level` as `contig`,
-   `mag`, or `genome`. If synchronized protein, GenBank, and optional GFF
-   annotations already exist, add them to the same row so funcscan can skip
-   gene prediction. Follow
-   [Reuse MAG annotations instead of rerunning annotation](pipelines/FUNCSCAN.md#reuse-mag-annotations-instead-of-rerunning-annotation).
-2. Validate and inspect:
-
-   ```bash
-   python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" plan amr --check-files
-   ```
-
-3. Run:
-
-   ```bash
-   python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" run amr
-   ```
+```bash
+python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" plan amr --check-files
+python3 "$PIPELINE_DIR/bin/metagenome.py" --project-dir "$PROJECT_DIR" run amr
+```
 
 The default screen can integrate several ARG callers. Results are gene
 detections on assemblies; they are not automatically quantitative resistome
