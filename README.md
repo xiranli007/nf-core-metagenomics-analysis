@@ -6,6 +6,30 @@ owns its metadata, configuration, generated sample sheets, results, and
 Nextflow work directory; this setup owns the validator, templates, pinned
 nf-core interfaces, and optional local Nextflow installation.
 
+## Workflow architecture
+
+```mermaid
+flowchart TD
+    A[Study metadata and sequencing inputs] --> B[Project configuration]
+    B --> C[Python launcher: validate and prepare]
+    C --> D[Inspect execution plan]
+    D --> E[Nextflow and pinned nf-core pipelines]
+    E --> F[Taxonomic profiling]
+    E --> G[Genome-resolved metagenomics]
+    E --> H[Functional screening]
+    E --> I[Viral metagenomics]
+    F --> J[Project-specific results]
+    G --> J
+    H --> J
+    I --> J
+```
+
+This repository provides the project initialization, validation, sample-sheet
+generation and execution interface. The underlying bioinformatics pipelines
+are developed and maintained by the [nf-core community](https://nf-co.re/).
+The analytical branches are selected according to study requirements; they are
+not all executed as one mandatory sequence.
+
 ## Research directions
 
 | Direction | nf-core pipeline | Primary question |
